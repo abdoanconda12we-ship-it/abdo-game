@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>الهروب من الغرفة 3D - النسخة المدمجة</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #0c1018; font-family: system-ui, -apple-system, sans-serif; color: #f8fafc;
+    }
+    #game-canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+
+    #hud-top {
+      position: fixed; top: 12px; left: 12px; right: 12px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      pointer-events: none; z-index: 10;
+    }
+    .pill {
+      background: rgba(15, 23, 42, 0.76); border: 1px solid rgba(255,255,255,0.16);
+      padding: 7px 12px; border-radius: 999px; font-size: 13px; font-weight: 700;
+      backdrop-filter: blur(6px);
+    }
+
+    #crosshair {
+      position: fixed; top: 50%; left: 50%; width: 12px; height: 12px;
+      transform: translate(-50%, -50%); border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.85); background: rgba(255,255,255,0.12);
+      pointer-events: none; z-index: 10; transition: transform 0.12s, background 0.12s;
+    }
+    #crosshair.active {
+      transform: translate(-50%, -50%) scale(1.7);
+      background: #fbbf24; border-color: #fff;
+    }
+
+    #prompt-box {
+      position: fixed; top: 58%; left: 50%; transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.88); padding: 6px 14px; border-radius: 10px;
+      font-size: 13px; font-weight: 700; display: none; z-index: 10; pointer-events: none;
+      border: 1px solid rgba(251, 191, 36, 0.55);
+    }
+
+    #controls {
+      position: fixed; bottom: 14px; left: 14px; right: 14px;
+      display: flex; justify-content: space-between; align-items: flex-end;
+      pointer-events: none; z-index: 12; direction: ltr;
+    }
+    #joy-zone {
+      width: 112px; height: 112px; border-radius: 50%;
+      background: rgba(255,255,255,0.08); border: 2px solid rgba(255,255,255,0.22);
+      position: relative; pointer-events: auto; touch-action: none; flex-shrink: 0;
+    }
+    #joy-knob {
+      width: 48px; height: 48px; border-radius: 50%;
+      background: rgba(245, 158, 11, 0.92); border: 2px solid #fff;
+      position: absolute; top: 32px; left: 32px;
+    }
+    #interact-btn {
+      width: 82px; height: 82px; border-radius: 50%; border: 2px solid #fde68a;
+      background: rgba(217, 119, 6, 0.94); color: #fff; font-weight: 900; font-size: 14px;
+      cursor: pointer; pointer-events: auto; box-shadow: 0 8px 24px rgba(0,0,0,0.4); flex-shrink: 0;
+    }
+    #interact-btn:disabled { opacity: 0.35; background: rgba(148,163,184,0.25); border-color: transparent; }
+
+    #inventory {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      display: flex; gap: 6px; background: rgba(15, 23, 42, 0.84);
+      padding: 6px 12px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.14);
+      z-index: 11; max-width: 34vw; overflow-x: auto;
+    }
+    .inv-item { padding: 4px 9px; border-radius: 8px; font-size: 12px; font-weight: 700; background: rgba(255,255,255,0.12); white-space: nowrap; }
+
+    @media (max-height: 460px) and (orientation: landscape) {
+      #joy-zone { width: 96px; height: 96px; }
+      #joy-knob { width: 42px; height: 42px; top: 27px; left: 27px; }
+      #interact-btn { width: 72px; height: 72px; font-size: 13px; }
+      #inventory { bottom: 12px; max-width: 32vw; }
+      #prompt-box { top: 62%; font-size: 12px; }
+    }
+
+    .modal {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.74);
+      display: none; align-items: center; justify-content: center; z-index: 30; padding: 16px;
+    }
+    .modal.open { display: flex; }
+    .card {
+      width: 100%; max-width: 350px; background: #161d2e; border-radius: 18px;
+      padding: 18px; border: 1px solid rgba(255,255,255,0.16); text-align: center;
+    }
+    .code-display {
+      background: #090d16; padding: 10px; border-radius: 10px; font-size: 24px;
+      letter-spacing: 6px; margin: 10px 0 12px; color: #fbbf24; font-weight: 900;
+    }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .btn {
+      padding: 11px; border-radius: 10px; border: none; font-weight: 800;
+      background: #2563eb; color: #fff; cursor: pointer; font-size: 15px;
+    }
+    .btn.secondary { background: #334155; }
+    .btn.ok { background: #16a34a; }
+    #note-paper {
+      background: #f5ebd6; color: #1f2937; border-radius: 12px; padding: 18px;
+      font-weight: 800; font-size: 22px; letter-spacing: 4px; margin: 10px 0 14px;
+      box-shadow: inset 0 0 0 2px rgba(120, 53, 15, 0.25);
+    }
+    #toast {
+      position: fixed; top: 64px; left: 50%; transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.94); border: 1px solid #fbbf24; padding: 8px 14px;
+      border-radius: 10px; font-size: 13px; font-weight: 700; display: none; z-index: 25;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="hud-top">
+    <div class="pill">غرفة <span id="room-num">1</span> — الهروب</div>
+    <div class="pill">FPS: <span id="fps">60</span></div>
+  </div>
+
+  <div id="crosshair"></div>
+  <div id="prompt-box"></div>
+  <div id="toast"></div>
+  <div id="inventory"></div>
+
+  <div id="controls">
+    <div id="joy-zone"><div id="joy-knob"></div></div>
+    <button id="interact-btn" disabled>تفاعل</button>
+  </div>
+
+  <!-- ورقة الكود -->
+  <div id="note-modal" class="modal">
+    <div class="card">
+      <div style="font-size:14px;color:#cbd5e1">ورقة داخل الصندوق</div>
+      <div id="note-paper">4829</div>
+      <button class="btn secondary" style="width:100%" onclick="closeModals()">إغلاق</button>
+    </div>
+  </div>
+
+  <!-- لوحة الكود -->
+  <div id="code-modal" class="modal">
+    <div class="card">
+      <div style="font-size:16px;font-weight:800">أدخل الكود السري</div>
+      <div id="code-display" class="code-display">----</div>
+      <div class="grid-3">
+        <button class="btn num-k">1</button><button class="btn num-k">2</button><button class="btn num-k">3</button>
+        <button class="btn num-k">4</button><button class="btn num-k">5</button><button class="btn num-k">6</button>
+        <button class="btn num-k">7</button><button class="btn num-k">8</button><button class="btn num-k">9</button>
+        <button class="btn secondary" id="code-clear">مسح</button>
+        <button class="btn num-k">0</button>
+        <button class="btn ok" id="code-submit">فتح</button>
+      </div>
+      <button class="btn secondary" style="width:100%;margin-top:8px" onclick="closeModals()">إغلاق</button>
+    </div>
+  </div>
+
+  <!-- شاشة الخروج -->
+  <div id="exit-modal" class="modal">
+    <div class="card">
+      <div style="font-size:20px;font-weight:900;color:#4ade80">مبروك! خرجت من الغرفة</div>
+      <p style="font-size:13px;color:#cbd5e1;margin:8px 0 14px">تقدر تدخل غرفة جديدة بصعوبة أعلى أو تعيد نفس الغرفة.</p>
+      <div style="display:flex;gap:8px">
+        <button class="btn ok" style="flex:1" id="next-room-btn">غرفة جديدة</button>
+        <button class="btn secondary" style="flex:1" id="replay-room-btn">إعادة</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script>
+    let roomIndex = 1;
+    let secretCode = '4829';
+    let crateHitsNeeded = 3;
+
+    function makeWoodTexture(base = '#6b442a', line = '#462a18') {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = base; ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = line; ctx.lineWidth = 3;
+      for (let y = 0; y < 256; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke(); }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function makeWallTexture(topColor = '#273347', botColor = '#192230') {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 0, 256);
+      g.addColorStop(0, topColor); g.addColorStop(1, botColor);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 4;
+      ctx.strokeRect(16, 16, 224, 224);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3, 1);
+      return tex;
+    }
+
+    const canvas = document.getElementById('game-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0f172a);
+    scene.fog = new THREE.FogExp2(0x111827, 0.065);
+
+    const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 35);
+    camera.rotation.order = 'YXZ';
+
+    const hemi = new THREE.HemisphereLight(0xf8fafc, 0x1e293b, 1.05);
+    scene.add(hemi);
+    const warmLamp = new THREE.PointLight(0xfbbf24, 2.2, 11, 1.5);
+    warmLamp.position.set(0, 2.85, 0);
+    scene.add(warmLamp);
+
+    const roomGroup = new THREE.Group();
+    scene.add(roomGroup);
+
+    const THEMES = [
+      ['#273347', '#192230', '#5c3d28', '#362114'],
+      ['#3b2f2f', '#221818', '#6b4e35', '#3d2a1b'],
+      ['#1f3a3d', '#112224', '#4e5d52', '#2b362e'],
+      ['#312747', '#1c152b', '#5a4d6b', '#332b3d']
+    ];
+
+    let interactables = [];
+    let shards = [];
+    let doorPivot, drawerGroup, keyMesh, crate, wallMat;
+    let state = {};
+    let roomCleared = false;
+
+    const player = { pos: new THREE.Vector3(0, 1.66, 3.5), yaw: 0, pitch: 0, bob: 0 };
+
+    function buildRoom(idx) {
+      roomIndex = idx;
+      roomCleared = false;
+      document.getElementById('room-num').textContent = idx;
+      secretCode = String(1000 + ((idx * 3789 + 3829) % 8999));
+      document.getElementById('note-paper').textContent = secretCode;
+      crateHitsNeeded = Math.min(6, 2 + idx);
+
+      while (roomGroup.children.length) roomGroup.remove(roomGroup.children[0]);
+      interactables = [];
+      shards = [];
+      player.pos.set(0, 1.66, 3.5);
+      player.yaw = 0; player.pitch = 0;
+
+      const t = THEMES[(idx - 1) % THEMES.length];
+      const floorTex = makeWoodTexture(t[2], t[3]); floorTex.repeat.set(3, 3);
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.3, 9.6), new THREE.MeshLambertMaterial({ map: floorTex }));
+      floor.position.set(0, -0.15, 0); roomGroup.add(floor);
+
+      wallMat = new THREE.MeshLambertMaterial({ map: makeWallTexture(t[0], t[1]) });
+      const trimMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+
+      function addWall(x, y, z, sx, sy, sz) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), wallMat);
+        m.position.set(x, y, z); roomGroup.add(m);
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(sx + 0.04, 0.22, sz + 0.04), trimMat);
+        trim.position.set(x, 0.11, z); roomGroup.add(trim);
+      }
+      addWall(0, 1.85, -4.6, 9.6, 3.7, 0.35);
+      addWall(0, 1.85, 4.6, 9.6, 3.7, 0.35);
+      addWall(-4.6, 1.85, 0, 0.35, 3.7, 9.6);
+      addWall(4.6, 1.85, 0, 0.35, 3.7, 9.6);
+
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      bulb.position.set(0, 3.25, 0); roomGroup.add(bulb);
+
+      const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.75, 2.75, 0.28), trimMat);
+      doorFrame.position.set(0, 1.37, -4.38); roomGroup.add(doorFrame);
+
+      doorPivot = new THREE.Group();
+      doorPivot.position.set(-0.72, 0, -4.36); roomGroup.add(doorPivot);
+
+      const doorLeaf = new THREE.Mesh(
+        new THREE.BoxGeometry(1.44, 2.52, 0.14),
+        new THREE.MeshLambertMaterial({ map: makeWoodTexture('#7c4a27', '#4a2a14') })
+      );
+      doorLeaf.position.set(0.72, 1.26, 0);
+      doorLeaf.userData = { type: 'door', label: 'باب الخروج' };
+      doorPivot.add(doorLeaf);
+
+      const handle = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), new THREE.MeshPhongMaterial({ color: 0xfbbf24, shininess: 80 }));
+      handle.position.set(1.26, 1.18, 0.11); doorPivot.add(handle);
+
+      const desk = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.12, 0.95), new THREE.MeshLambertMaterial({ map: makeWoodTexture('#4b3222', '#2b1b11') }));
+      desk.position.set(-2.9, 0.85, -1.5); roomGroup.add(desk);
+
+      drawerGroup = new THREE.Group();
+      drawerGroup.position.set(-2.9, 0.52, -1.5); roomGroup.add(drawerGroup);
+
+      const drawerMesh = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.36, 0.78), new THREE.MeshLambertMaterial({ color: 0x6b442a }));
+      drawerMesh.userData = { type: 'drawer', label: 'درج المكتب' };
+      drawerGroup.add(drawerMesh);
+
+      keyMesh = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.08), new THREE.MeshPhongMaterial({ color: 0xfacc15, shininess: 90 }));
+      keyMesh.position.set(0, 0.22, 0.12); keyMesh.visible = false;
+      drawerGroup.add(keyMesh);
+
+      crate = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.05, 1.05), new THREE.MeshLambertMaterial({ map: makeWoodTexture('#9a5b2c', '#5e3416') }));
+      crate.position.set(2.9, 0.53, -1.2);
+      crate.userData = { type: 'crate', label: 'صندوق خشبي' };
+      roomGroup.add(crate);
+
+      const safe = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.72), new THREE.MeshPhongMaterial({ color: 0x334155, shininess: 50 }));
+      safe.position.set(3.1, 0.45, 2.1);
+      safe.userData = { type: 'safe', label: 'خزنة رقمية' };
+      roomGroup.add(safe);
+
+      interactables = [doorLeaf, drawerMesh, crate, safe];
+      state = { drawerOpen: false, hasKey: false, crateHits: 0, crateBroken: false, hasNote: false, doorUnlocked: false, doorTargetRot: 0, drawerTargetZ: 0 };
+      renderInv();
+      closeModals();
+    }
+
+    function spawnShards(origin) {
+      const mat = new THREE.MeshLambertMaterial({ color: 0xb45309 });
+      for (let i = 0; i < 10; i++) {
+        const s = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.16), mat);
+        s.position.copy(origin);
+        s.userData.vel = new THREE.Vector3((Math.random() - 0.5) * 4, 2 + Math.random() * 3, (Math.random() - 0.5) * 4);
+        roomGroup.add(s); shards.push(s);
+      }
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg; t.style.display = 'block';
+      clearTimeout(showToast._tm);
+      showToast._tm = setTimeout(() => t.style.display = 'none', 1600);
+    }
+
+    function renderInv() {
+      const inv = document.getElementById('inventory');
+      const arr = [];
+      if (state.hasKey) arr.push('🔑 مفتاح');
+      if (state.hasNote) arr.push('📄 ورقة كود');
+      if (state.doorUnlocked) arr.push('🔓 مفتوح');
+      inv.innerHTML = arr.length ? arr.map(x => `<div class="inv-item">${x}</div>`).join('') : '<div class="inv-item">فارغ</div>';
+    }
+
+    function closeModals() { document.querySelectorAll('.modal').forEach(m => m.classList.remove('open')); }
+
+    function finishRoom() {
+      if (roomCleared) return;
+      roomCleared = true;
+      closeModals();
+      document.getElementById('exit-modal').classList.add('open');
+    }
+
+    document.getElementById('next-room-btn').addEventListener('click', () => buildRoom(roomIndex + 1));
+    document.getElementById('replay-room-btn').addEventListener('click', () => buildRoom(roomIndex));
+
+    // تحكم السحب والكاميرا
+    let lookId = null, lx = 0, ly = 0;
+    canvas.addEventListener('pointerdown', e => { if (lookId === null) { lookId = e.pointerId; lx = e.clientX; ly = e.clientY; } });
+    window.addEventListener('pointermove', e => {
+      if (e.pointerId !== lookId) return;
+      player.yaw -= (e.clientX - lx) * 0.006;
+      player.pitch = Math.max(-1.05, Math.min(1.05, player.pitch - (e.clientY - ly) * 0.005));
+      lx = e.clientX; ly = e.clientY;
+    });
+    window.addEventListener('pointerup', e => { if (e.pointerId === lookId) lookId = null; });
+
+    // جوي ستيك على الشمال
+    let joyVec = { x: 0, y: 0 };
+    const joyZone = document.getElementById('joy-zone'), joyKnob = document.getElementById('joy-knob');
+    let joyId = null;
+    joyZone.addEventListener('pointerdown', e => { e.stopPropagation(); joyId = e.pointerId; moveJoy(e); });
+    window.addEventListener('pointermove', e => { if (e.pointerId === joyId) moveJoy(e); });
+    window.addEventListener('pointerup', e => { if (e.pointerId === joyId) { joyId = null; joyVec = { x: 0, y: 0 }; joyKnob.style.transform = 'translate(0,0)'; } });
+    function moveJoy(e) {
+      const r = joyZone.getBoundingClientRect();
+      let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      const maxR = 34, d = Math.hypot(dx, dy);
+      if (d > maxR) { dx = dx / d * maxR; dy = dy / d * maxR; }
+      joyKnob.style.transform = `translate(${dx}px,${dy}px)`;
+      joyVec = { x: dx / maxR, y: dy / maxR };
+    }
+
+    const keys = {};
+    window.addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'KeyE') interact(); });
+    window.addEventListener('keyup', e => keys[e.code] = false);
+
+    // الكود السري
+    let codeBuf = '';
+    const codeDisplay = document.getElementById('code-display');
+    document.querySelectorAll('.num-k').forEach(b => b.addEventListener('click', () => {
+      if (codeBuf.length < 4) { codeBuf += b.textContent; codeDisplay.textContent = codeBuf.padEnd(4, '-'); }
+    }));
+    document.getElementById('code-clear').addEventListener('click', () => { codeBuf = ''; codeDisplay.textContent = '----'; });
+    document.getElementById('code-submit').addEventListener('click', () => {
+      if (codeBuf === secretCode) {
+        state.doorUnlocked = true; state.doorTargetRot = -1.45;
+        closeModals(); renderInv(); showToast('الكود صح! ادخل من الباب أو اضغط تفاعل');
+      } else { codeBuf = ''; codeDisplay.textContent = 'XXXX'; showToast('الكود غلط'); }
+    });
+
+    let targetObj = null;
+    const interactBtn = document.getElementById('interact-btn');
+    interactBtn.addEventListener('click', interact);
+
+    function interact() {
+      if (!targetObj || roomCleared) return;
+      const t = targetObj.userData.type;
+      if (t === 'drawer') {
+        if (!state.drawerOpen) { state.drawerOpen = true; state.drawerTargetZ = 0.45; keyMesh.visible = true; showToast('فتحت الدرج، خد المفتاح'); }
+        else if (!state.hasKey) { state.hasKey = true; keyMesh.visible = false; renderInv(); showToast('أخدت المفتاح'); }
+      } else if (t === 'crate') {
+        state.crateHits++;
+        crate.rotation.z = (state.crateHits % 2 ? 1 : -1) * 0.14;
+        if (state.crateHits >= crateHitsNeeded) {
+          state.crateBroken = true; spawnShards(crate.position); roomGroup.remove(crate);
+          const idx = interactables.indexOf(crate); if (idx > -1) interactables.splice(idx, 1);
+          state.hasNote = true; renderInv(); document.getElementById('note-modal').classList.add('open');
+        } else showToast(`خبطة ${state.crateHits} / ${crateHitsNeeded}`);
+      } else if (t === 'safe') {
+        if (!state.hasKey) showToast('الخزنة محتاجة مفتاح');
+        else if (state.hasNote) document.getElementById('note-modal').classList.add('open');
+        else showToast('المفتاح معاك، كسر الصندوق للورقة');
+      } else if (t === 'door') {
+        if (state.doorUnlocked) finishRoom();
+        else { codeBuf = ''; codeDisplay.textContent = '----'; document.getElementById('code-modal').classList.add('open'); }
+      }
+    }
+
+    const raycaster = new THREE.Raycaster(), center = new THREE.Vector2(0, 0);
+    const crosshair = document.getElementById('crosshair'), promptBox = document.getElementById('prompt-box');
+    const fwd = new THREE.Vector3(), right = new THREE.Vector3();
+    let lastT = performance.now(), frames = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastT) / 1000, 0.05);
+      lastT = now; frames++;
+      if (frames % 20 === 0) document.getElementById('fps').textContent = Math.max(1, Math.round(1 / Math.max(dt, 0.001)));
+
+      let mf = -joyVec.y, mr = joyVec.x;
+      if (keys['KeyW'] || keys['ArrowUp']) mf += 1;
+      if (keys['KeyS'] || keys['ArrowDown']) mf -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) mr += 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) mr -= 1;
+
+      const moving = Math.hypot(mf, mr) > 0.08 && !roomCleared;
+      fwd.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+      right.set(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+
+      const spd = 3.8 * dt;
+      if (!roomCleared) {
+        player.pos.addScaledVector(fwd, mf * spd);
+        player.pos.addScaledVector(right, mr * spd);
+        player.pos.x = Math.max(-3.9, Math.min(3.9, player.pos.x));
+        player.pos.z = Math.max(-3.6, Math.min(3.9, player.pos.z));
+      }
+
+      player.bob = moving ? player.bob + dt * 9 : player.bob * 0.85;
+      camera.position.set(player.pos.x, player.pos.y + Math.sin(player.bob) * 0.045, player.pos.z);
+      camera.rotation.y = player.yaw; camera.rotation.x = player.pitch;
+
+      drawerGroup.position.z += (-1.5 + state.drawerTargetZ - drawerGroup.position.z) * 0.14;
+      doorPivot.rotation.y += (state.doorTargetRot - doorPivot.rotation.y) * 0.1;
+
+      if (state.doorUnlocked && !roomCleared && player.pos.z < -3.25 && Math.abs(player.pos.x) < 1.0) {
+        finishRoom();
+      }
+
+      for (let i = shards.length - 1; i >= 0; i--) {
+        const s = shards[i];
+        s.userData.vel.y -= 12 * dt;
+        s.position.addScaledVector(s.userData.vel, dt); s.rotation.x += 5 * dt;
+        if (s.position.y < 0.08) { roomGroup.remove(s); shards.splice(i, 1); }
+      }
+
+      raycaster.setFromCamera(center, camera);
+      const hit = raycaster.intersectObjects(interactables, false).find(h => h.distance < 3.5);
+      if (hit && !roomCleared) {
+        targetObj = hit.object; crosshair.classList.add('active');
+        promptBox.style.display = 'block'; promptBox.textContent = targetObj.userData.label;
+        interactBtn.disabled = false;
+      } else {
+        targetObj = null; crosshair.classList.remove('active');
+        promptBox.style.display = 'none'; interactBtn.disabled = true;
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    buildRoom(1);
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
